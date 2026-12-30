@@ -1501,13 +1501,13 @@ function Criadores(){const[,up]=useState(0),[aba,setAba]=useState('eu'),[msg,set
     g.resgatado?h('span',null,'✔ Recebido'):!SELO?h('span',null,'Bloqueado: verificação inativa'):h('button',{className:'on',onClick:()=>resgatar(g)},'Resgatar'))):h('p',null,'Nenhuma recompensa ainda.')),
   msg&&h('p',{role:'alert',style:{color:'#ffd34d'}},msg))}
 function Equipe(){const[lista,setLista]=useState([]),[msg,setMsg]=useState(''),[camp,setCamp]=useState('Recompensa semanal'),[qtd,setQtd]=useState(1000),[skin,setSkin]=useState(SHOGUN);
- const[alvo,setAlvo]=useState(''),verificar=async()=>{const n=alvo.trim().toLowerCase();
-   if(!/^[a-z0-9_]{3,14}$/.test(n))return setMsg('Digite o nickname do jogador.');
-   try{const k=await db.collection('nicks').doc(n).get();if(!k.exists)return setMsg('Nenhum jogador com esse nick. Ele precisa entrar no jogo online e escolher o nick.');
-    const uid=k.data().uid;if(uid==conta.uid)return setMsg('Você não pode verificar a própria conta.');
+ const[alvo,setAlvo]=useState(''),[mimos,setMimos]=useState(false),verificar=async()=>{const id=alvo.trim().toUpperCase();
+   if(!/^[A-Z0-9]{10}$/.test(id))return setMsg('Digite o ID do jogador (10 caracteres).');
+   try{const j=await db.collection('jogadores').doc(id).get();if(!j.exists)return setMsg('ID não encontrado. Ele precisa abrir o jogo atualizado.');
+    const{uid,nick}=j.data();if(uid==conta.uid)return setMsg('Esse é o seu ID. Use o ID do seu amigo.');
     const ref=db.collection('criadores').doc(uid),d=await ref.get(),l=db.batch(),v={status:'aprovado',motivo:'',por:conta.uid,em:agora()};
-    d.exists?l.update(ref,v):l.set(ref,{...v,nick:alvo.trim(),pid:uid.slice(0,10).toUpperCase(),plataforma:'Outra',link:'',t:agora()});
-    l.set(db.collection('selos').doc(uid),{v:true});await l.commit();setMsg(alvo.trim()+' agora é verificado.');carrega()}catch(e){erro(e)}};
+    d.exists?l.update(ref,v):l.set(ref,{...v,nick,pid:id,plataforma:'Outra',link:'',t:agora()});
+    l.set(db.collection('selos').doc(uid),{v:true});await l.commit();setAlvo('');setMsg(nick+' agora é verificado.');carrega()}catch(e){erro(e)}};
  const erro=e=>setMsg('Não permitido ('+(e.code||e.message)+').'),
   carrega=()=>db.collection('criadores').get().then(r=>setLista(r.docs.map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(a.status=='analise'?0:1)-(b.status=='analise'?0:1))),erro);
  useEffect(()=>{carrega()},[]);
@@ -1516,11 +1516,12 @@ function Equipe(){const[lista,setLista]=useState([]),[msg,setMsg]=useState(''),[
    l.commit().then(()=>{setMsg(c.nick+': '+STATUS[status]);carrega()},erro)},
   presente=(c,tipo,valor)=>{if(!camp.trim())return setMsg('Escreva o nome da campanha.');
    db.collection('presentes').add({para:c.uid,tipo,valor,campanha:camp.trim().slice(0,60),por:conta.uid,t:agora(),resgatado:false}).then(()=>setMsg('Presente registrado para '+c.nick+'.'),erro)};
- return h('div',null,h('input',{value:alvo,maxLength:14,placeholder:'Nickname para verificar',style:campo,onChange:e=>setAlvo(e.target.value)}),
-  h('button',{className:'go',style:{margin:'6px 0 12px',width:'100%',padding:10},onClick:verificar},'Verificar pelo nick'),
-  h('input',{value:camp,placeholder:'Campanha ou evento',style:campo,onChange:e=>setCamp(e.target.value)}),
-  h('input',{type:'number',min:1,max:5000,value:qtd,style:campo,onChange:e=>setQtd(e.target.value)}),
-  h('select',{value:skin,style:campo,onChange:e=>setSkin(+e.target.value)},SKINS.map((k,i)=>!i||FORA.includes(i)?null:h('option',{key:i,value:i},k[0]))),
+ return h('div',null,h('input',{value:alvo,maxLength:10,placeholder:'ID do jogador',style:campo,onChange:e=>setAlvo(e.target.value)}),
+  h('button',{className:'go',style:{margin:'6px 0 12px',width:'100%',padding:10},onClick:verificar},'Dar verificado'),
+  h('button',{style:{width:'100%',marginBottom:8},onClick:()=>setMimos(!mimos)},mimos?'Esconder presentes':'Configurar presentes'),
+  mimos&&h('input',{value:camp,placeholder:'Campanha ou evento',style:campo,onChange:e=>setCamp(e.target.value)}),
+  mimos&&h('input',{type:'number',min:1,max:5000,value:qtd,style:campo,onChange:e=>setQtd(e.target.value)}),
+  mimos&&h('select',{value:skin,style:campo,onChange:e=>setSkin(+e.target.value)},SKINS.map((k,i)=>!i||FORA.includes(i)?null:h('option',{key:i,value:i},k[0]))),
   msg&&h('p',{role:'alert',style:{color:'#ffd34d'}},msg),
   lista.length?lista.map(c=>h('div',{key:c.uid,className:'bx'},h('b',null,c.nick),h('span',null,`${STATUS[c.status]} · ${c.plataforma} · ID ${c.pid}`),
    h('a',{href:/^https:\/\//.test(c.link)?c.link:undefined,target:'_blank',rel:'noopener noreferrer',style:{color:'#6fe3ff',wordBreak:'break-all'}},c.link),
