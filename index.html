@@ -2018,7 +2018,7 @@ function gladiadores(){if(BUSCA&&!BUSCA.erro)return;cancelar();if(!window.identi
 /* ===== GLADIADORES EM DUO (2x2): o líder da 1ª dupla é o anfitrião e repassa as mensagens. Vagas 0 e 1 = time A, 2 e 3 = time B ===== */
 let NT=2,CS=false;const lado=s=>s<NT?0:1;
 const meuDoc=()=>db.collection('jogadores').doc(window.identidade().id);
-const dadosDuo=()=>({mapa:Math.random()*3|0,nick:window.identidade().nick,acc:P.acc||0,punho:P.punho||0,skin:P.skin|0,camisa:P.camisa||0,calca:P.calca||0});
+const dadosDuo=()=>({uid:window.identidade().uid,mapa:Math.random()*3|0,nick:window.identidade().nick,acc:P.acc||0,punho:P.punho||0,skin:P.skin|0,camisa:P.camisa||0,calca:P.calca||0});
 let DUO_VISTO=0,DUO_OUVE=null,DUO_LIDER=null;
 const gladSolo=gladiadores;
 gladiadores=async function(){const eu=window.identidade();if(!eu||!navigator.onLine||!db){if(!P.duo)return gladSolo();BUSCA={erro:'Para jogar em duo, entre na conta e fique online.'};return avisaBusca()}
@@ -2114,7 +2114,7 @@ setInterval(async()=>{const eu=window.identidade&&window.identidade();if(!eu||!d
 /* ===== CS RANQUEADO 4x4: vagas 0-3 time A, 4-7 time B; o anfitrião controla os bots ===== */
 const csBots=(info,bots)=>bots.forEach((s,i)=>info[s]={nick:['Rafa','Duda','Leo','Bia','Nego','Kaka','Juh'][i],skin:(P.skin+1+i)%SKINS.length});
 function csSoBots(){const info=[dadosDuo0()],bots=[1,2,3,4,5,6,7];csBots(info,bots);INICIANDO=true;duoComeca({ouve:[],peers:{}},true,0,info,bots)}
-const dadosDuo0=()=>({nick:(window.identidade&&window.identidade()||{}).nick||P.name,skin:P.skin|0,camisa:P.camisa||0,calca:P.calca||0});
+const dadosDuo0=()=>({uid:(window.identidade&&window.identidade()||{}).uid||null,nick:(window.identidade&&window.identidade()||{}).nick||P.name,skin:P.skin|0,camisa:P.camisa||0,calca:P.calca||0});
 async function csBusca(){if(BUSCA&&!BUSCA.erro)return;cancelar();sair();const eu=window.identidade&&window.identidade();if(!eu||!db||!navigator.onLine)return csSoBots();
  let amigos=[];const erro=m=>{BUSCA={erro:m};avisaBusca()};
  try{const x=(await meuDoc().get()).data()||{};
@@ -2656,12 +2656,16 @@ function PainelAdm(){const[id,setId]=useState(''),[jog,setJog]=useState(null),[m
   desbanir=()=>db.collection('bans').doc(jog.uid).delete().then(()=>fez(jog.nick+' desbanido.',jog.uid),erro),
   diamantes=s=>{const v=Math.floor(+qtd);if(!(v>=1&&v<=5000))return setMsg('De 1 a 5000 diamantes.');
    db.collection('presentes').add({para:jog.uid,tipo:'diamantes',valor:s*v,campanha:'Administração',por:conta.uid,t:agora(),resgatado:false,auto:true}).then(()=>fez((s>0?'Enviado ':'Retirado ')+v+' diamantes: '+jog.nick,jog.uid),erro)},
+  meuCri=dar=>{const u=conta.uid,r=db.collection('selos').doc(u);(dar?r.set({criador:true},{merge:true}):r.set({criador:false},{merge:true})).then(()=>{delete SELOS[u];fez(dar?'Selo de criador colocado no seu perfil.':'Selo de criador tirado do seu perfil.',u)},erro)},
   criador=dar=>{const r=db.collection('selos').doc(jog.uid),ok=()=>{delete SELOS[jog.uid];fez((dar?'Selo de criador dado a ':'Selo de criador tirado de ')+jog.nick,jog.uid)};
    (dar?r.set({criador:true},{merge:true}):r.get().then(d=>{if(!d.exists)return;const x=d.data();return x.v||x.dono?r.update({criador:firebase.firestore.FieldValue.delete()}):r.delete()})).then(ok,erro)},
   selo=dar=>{const r=db.collection('selos').doc(jog.uid);(dar?r.set({v:true},{merge:true}):r.delete()).then(()=>fez((dar?'Verificado dado a ':'Verificado tirado de ')+jog.nick,jog.uid),erro)},
   avisar=para=>{if(!texto.trim())return setMsg('Escreva o aviso.');
    db.collection('avisos').add({para,titulo:'📢 Aviso da administração',texto:texto.trim().slice(0,300),t:agora()}).then(()=>{setTex('');fez('Aviso enviado.',para)},erro)};
  return h('div',null,msg&&h('p',{role:'alert',style:{color:'#ffd34d'}},msg),
+  h('div',{className:'bx'},h('b',null,'Selo Criador do Jogo ',h(SeloCri)),
+   DONO?linha(botao('COLOCAR NO MEU PERFIL',()=>meuCri(true)),botao('Tirar do meu',()=>meuCri(false)))
+   :h('span',{style:{userSelect:'text',wordBreak:'break-all'}},'Esta conta ainda não está como dono. No Firebase, abra admins > '+conta.uid+' e crie o campo dono (boolean) = true.')),
   h('h2',null,'Jogador'),entrada(id,setId,'ID do jogador',{maxLength:10}),linha(botao('Buscar',()=>buscar()),botao('Meu ID',()=>buscar(P.id))),
   jog&&h('div',{className:'bx'},h('b',null,jog.nick),h('span',null,'ID '+jog.id+' · Nível '+(jog.lvl||1)),
    entrada(motivo,setMot,'Motivo do banimento'),linha(botao('Banir 1 dia',()=>banir(1)),botao('Banir 7 dias',()=>banir(7)),botao('Banir sempre',()=>banir(0)),botao('Desbanir',desbanir)),
@@ -2886,17 +2890,17 @@ botAI=function(b,dt){if(!ehBR())return iaBase(b,dt);pensa(b,dt)};
 /* ===== aviso bonito quando um verificado entra na partida (só selo verdadeiro) ===== */
 const estiloSelo=document.createElement('style');estiloSelo.textContent='@keyframes seloEntra{0%{transform:translate(-50%,-30px) scale(.8);opacity:0}8%{transform:translate(-50%,0) scale(1.05);opacity:1}12%,88%{transform:translate(-50%,0) scale(1);opacity:1}100%{transform:translate(-50%,-20px);opacity:0}}@keyframes seloBrilho{to{background-position:-200% 0}}';document.head.appendChild(estiloSelo);
 let filaSelo=0;
-function avisaSelo(nick,dono){const espera=filaSelo*4200;filaSelo++;setTimeout(()=>{filaSelo--;if(mode!='game')return;
+function avisaSelo(nick,v){const dono=tem_(v,'dono'),cri=tem_(v,'criador');const espera=filaSelo*4200;filaSelo++;setTimeout(()=>{filaSelo--;if(mode!='game')return;
  const d=document.createElement('div');d.style.cssText='position:fixed;left:50%;top:27%;z-index:80;pointer-events:none;padding:3px;border-radius:40px;background:linear-gradient(90deg,#ffd34d,#fff6c8,#35d0ff,#ffd34d);background-size:200% 100%;box-shadow:0 0 22px #ffc30f99;animation:seloEntra 4s forwards';
  const m=document.createElement('div');m.style.cssText='display:flex;align-items:center;gap:10px;background:#0b1020f2;border-radius:38px;padding:8px 22px 8px 10px;color:#fff;white-space:nowrap';
- const img=document.createElement('img');img.src=SELO_IMG;img.style.cssText='height:13vh';
- const t=document.createElement('div'),cima=document.createElement('div'),baixo=document.createElement('div');cima.style.cssText='font:900 3.6vh sans-serif;letter-spacing:2px;color:#ffd34d';cima.textContent=dono?'O DONO ESTÁ NA PARTIDA':'VERIFICADO NA PARTIDA';baixo.style.cssText='font:900 min(11vh,6vw) Russo One,Impact,sans-serif';baixo.textContent=nick;
+ const img=document.createElement('img');img.src=cri?SELO_CRI:SELO_IMG;img.style.cssText='height:13vh';
+ const t=document.createElement('div'),cima=document.createElement('div'),baixo=document.createElement('div');cima.style.cssText='font:900 3.6vh sans-serif;letter-spacing:2px;color:#ffd34d';cima.textContent=cri?'CRIADOR DO JOGO NA PARTIDA':dono?'O DONO ESTÁ NA PARTIDA':'VERIFICADO NA PARTIDA';baixo.style.cssText='font:900 min(11vh,6vw) Russo One,Impact,sans-serif';baixo.textContent=nick;
  t.append(cima,baixo);m.append(img,t);d.append(m);document.body.appendChild(d);d.style.animation='seloEntra 4s forwards';beep(880,.12);setTimeout(()=>beep(1320,.18),130);setTimeout(()=>d.remove(),4100)},espera)}
 const inicioS=start;start=function(){inicioS();if(TREINO)return;
- if((SELO||MEUSELO)&&!ehBR())avisaSelo(P.name,tem_(MEUSELO,'dono'));
- if(!NET||!db)return;const outros=NET.duo?Object.values(NET.info||{}):[NET.foe];
- outros.forEach(o=>{if(!o||!o.uid||o.uid=='duo'||(conta&&o.uid==conta.uid))return;db.collection('selos').doc(o.uid).get().then(r=>{if(r.exists)avisaSelo(String(o.nick||'Jogador').slice(0,14),!!r.data().dono)}).catch(()=>{})})};
-const saltarBase=saltar;saltar=function(){saltarBase();if(SELO||MEUSELO)avisaSelo(P.name,tem_(MEUSELO,'dono'))};
+ if((SELO||MEUSELO)&&!ehBR())avisaSelo(P.name,MEUSELO);
+ if(!db||(!NET&&!(BRN&&ehBR())))return;const outros=!NET?BRN.info.filter((o,v)=>o&&v!==BRN.slot):NET.duo?Object.values(NET.info||{}):[NET.foe];
+ outros.forEach(o=>{if(!o||!o.uid||o.uid=='duo'||(conta&&o.uid==conta.uid))return;db.collection('selos').doc(o.uid).get().then(r=>{if(r.exists)avisaSelo(String(o.nick||'Jogador').slice(0,14),valSelo(r))}).catch(()=>{})})};
+const saltarBase=saltar;saltar=function(){saltarBase();if(SELO||MEUSELO)avisaSelo(P.name,MEUSELO)};
 /* ===== itens pelo chão: ninguém nasce armado nem com gelo ===== */
 function fazItem(tipo,x,z){const g=new T.Group();g.position.set(x,.7,z);scene.add(g);
  const cor=tipo=='gelo'?0x6fe0ff:tipo=='med'?0xffffff:tipo=='nade'?0x3f8f3f:[0xc8ccd4,0xffc30f,0xff5d3a][tipo];
